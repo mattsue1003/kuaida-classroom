@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#f5f2fc">
+<title>快答教室｜學員端</title>
+<style>
+:root{color-scheme:light;--paper:#f5f2fc;--ink:#211733;--muted:#625673;--line:#ded5ef;--violet:#512ca8;--a:#a82e55;--b:#204fac;--c:#f4bd45;--d:#0d715c;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:var(--paper);color:var(--ink);min-height:100dvh} button,input{font:inherit} button{cursor:pointer;touch-action:manipulation} button:disabled{cursor:default} :focus-visible{outline:3px solid #7b45e9;outline-offset:4px}
+.entry{width:min(calc(100% - 32px),460px);margin:auto;padding:clamp(30px,9vh,100px) 0 30px}.brand{display:flex;gap:10px;align-items:center;font-weight:900}.mark{display:grid;place-items:center;width:34px;aspect-ratio:1;background:var(--violet);color:white;border-radius:10px}.card{margin-top:20px;background:white;border:1px solid var(--line);border-radius:24px;padding:clamp(19px,6vw,32px)}h1{font-size:clamp(1.55rem,6vw,2.35rem);margin:0 0 20px;line-height:1.2;overflow-wrap:anywhere}label{display:block;font-weight:750;margin:14px 0 7px}input{width:100%;background:var(--paper);color:var(--ink);border:1px solid var(--line);padding:12px;border-radius:9px;font-size:1rem}#roomInput{font-weight:800;letter-spacing:.12em;font-variant-numeric:tabular-nums}.join,.back{width:100%;padding:13px 15px;border-radius:10px;font-weight:850;margin-top:18px}.join{border:0;color:white;background:var(--violet)}.join:disabled{opacity:.52}.back{border:1px solid var(--line);color:var(--ink);background:white}.status{line-height:1.55;margin:0;color:var(--muted);overflow-wrap:anywhere}#entryStatus{margin-top:12px;min-height:1.55em}
+.pad{height:100dvh;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:clamp(8px,2vw,16px);padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));width:min(720px,100%);margin:auto}.choice{display:grid;place-items:center;border:0;border-radius:clamp(12px,4vw,25px);color:#fff;font-size:clamp(3rem,15vmin,7.6rem);font-weight:950;line-height:1;position:relative}.choice:nth-child(1){background:var(--a)}.choice:nth-child(2){background:var(--b)}.choice:nth-child(3){background:var(--c);color:#332500}.choice:nth-child(4){background:var(--d)}.choice:active:not(:disabled){transform:scale(.98)}.choice[data-selected="true"]{outline:4px solid currentColor;outline-offset:-11px}.choice[data-faded="true"]{opacity:.47}.choice[data-selected="true"]::after{content:'✓';position:absolute;right:8%;top:8%;font-size:.32em}.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+</style>
+</head>
+<body>
+<main>
+  <section id="entry" class="entry">
+    <div class="brand"><span class="mark" aria-hidden="true">↯</span>快答教室</div>
+    <div class="card">
+      <form id="joinForm">
+        <h1>加入搶答</h1>
+        <label for="roomInput">4 位數房號</label>
+        <input id="roomInput" name="room" type="text" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" placeholder="輸入投影上的房號" required>
+        <label for="nameInput">顯示名稱</label>
+        <input id="nameInput" name="displayName" type="text" maxlength="24" placeholder="可使用暱稱" required>
+        <button id="joinButton" class="join" disabled>加入房間</button>
+        <p id="entryStatus" class="status" role="status">正在連線…</p>
+      </form>
+      <div id="waiting" hidden>
+        <h1 id="waitTitle">已加入房間</h1>
+        <p id="waitStatus" class="status" role="status"></p>
+        <button id="back" class="back" type="button" hidden>返回加入頁</button>
+      </div>
+    </div>
+  </section>
+  <section id="pad" class="pad" aria-label="作答選項" hidden>
+    <button type="button" class="choice" aria-label="A，玫紅色" disabled>A</button>
+    <button type="button" class="choice" aria-label="B，藍色" disabled>B</button>
+    <button type="button" class="choice" aria-label="C，黃色" disabled>C</button>
+    <button type="button" class="choice" aria-label="D，綠色" disabled>D</button>
+  </section>
+  <p id="feedback" class="sr-only" role="status"></p>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<script>
+'use strict';
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const PREFIX = 'kuaida-classroom/v1';
+const letters = 'ABCD';
+const byId = id => document.getElementById(id);
+const roomTopic = (code, suffix) => PREFIX + '/rooms/' + code + '/' + suffix;
+const gameTopic = (id, suffix) => PREFIX + '/games/' + id + '/' + suffix;
+const validId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+const buttons = [...document.querySelectorAll('.choice')];
+const roomInput = byId('roomInput');
+const nameInput = byId('nameInput');
+const params = new URLSearchParams(location.search);
+const initialCode = params.get('room');
+let inviteId = validId(params.get('game')) && /^[0-9]{4}$/.test(initialCode) ? params.get('game') : '';
+let client;
+let session = null;
+let player = null;
+let state = null;
+let lastAck = 0;
+let active = false;
+let token = 0;
+let connecting = false;
+let expiryTimer;
+let retryTimer;
+let subscribed = [];
+let feedback = '';
+
+function read(id) {
+  try { return JSON.parse(localStorage.getItem('kuaida-player-v1:' + id)); }
+  catch { return null; }
+}
+function persist() {
+  try { localStorage.setItem('kuaida-player-v1:' + session.id, JSON.stringify(player)); }
+  catch { feedback = '這個瀏覽器無法保存本機紀錄。'; }
+}
+function send(topic, data) {
+  if (client?.connected) client.publish(topic, JSON.stringify(data), { qos: 1 });
+}
+function listen(topics) {
+  return new Promise((resolve, reject) => client.subscribe(topics, { qos: 1 }, (error, grants) => {
+    if (error || !grants?.length || grants.some(grant => grant.qos >= 128)) reject(error || new Error('訂閱失敗'));
+    else resolve();
+  }));
+}
+function sendEvent(data) { send(gameTopic(session.id, 'events'), { ...data, player: player.id }); }
+function ping() { sendEvent({ type: 'join', name: player.name }); }
+function safeUnsubscribe(topics) { if (topics.length && client?.connected) client.unsubscribe(topics); }
+function stopSession() {
+  token++;
+  safeUnsubscribe(subscribed);
+  subscribed = [];
+  clearInterval(retryTimer);
+  clearTimeout(expiryTimer);
+  session = null;
+  player = null;
+  state = null;
+  active = false;
+  connecting = false;
+  lastAck = 0;
+  feedback = '';
+}
+function fail(message) {
+  stopSession();
+  byId('entryStatus').textContent = message;
+  paint();
+}
+function saveInvite() {
+  const url = new URL(location.href);
+  url.searchParams.set('room', session.code);
+  url.searchParams.set('game', session.id);
+  try { history.replaceState(null, '', url.href); } catch {}
+}
+async function discover() {
+  const attempt = token;
+  const reply = uid();
+  const topic = roomTopic(session.code, 'reply/' + reply);
+  subscribed = [topic];
+  try {
+    await listen(topic);
+    if (attempt !== token) return;
+    let tries = 0;
+    const find = () => {
+      if (++tries > 5) { fail('找不到這個房間。請確認房號，或請主持人重新顯示 QR code。'); return; }
+      send(roomTopic(session.code, 'find'), { reply });
+    };
+    retryTimer = setInterval(find, 1100);
+    find();
+  } catch {
+    if (attempt === token) fail('暫時無法搜尋房間，請再試一次。');
+  }
+}
+async function connectGame() {
+  const attempt = ++token;
+  connecting = true;
+  clearInterval(retryTimer);
+  safeUnsubscribe(subscribed);
+  if (!player) {
+    const previous = read(session.id);
+    player = previous?.name === session.name && validId(previous.id) ? previous : { id: uid(), name: session.name, answers: {} };
+    persist();
+  }
+  subscribed = [gameTopic(session.id, 'state'), gameTopic(session.id, 'player/' + player.id)];
+  let tries = 0;
+  try {
+    await listen(subscribed);
+    if (attempt !== token) return;
+    const request = () => {
+      if (!active && ++tries > 6) { fail('主持端尚未回應，請確認房間仍在進行後再試。'); return; }
+      if (state?.phase === 'closed' || state?.phase === 'finished') {
+        clearInterval(retryTimer);
+        paint();
+        return;
+      }
+      if (!player.pending || !active || Date.now() - lastAck > 4500) ping();
+      if (active && player.pending && state?.phase === 'question' && player.pending.round === state.round) {
+        sendEvent({ type: 'answer', ...player.pending });
+      }
+      paint();
+    };
+    retryTimer = setInterval(request, 900);
+    request();
+  } catch {
+    if (attempt === token && client.connected) fail('暫時無法加入房間，請再試一次。');
+  }
+}
+function onMessage(topic, packet) {
+  if (!session || packet.length > 4096) return;
+  let data;
+  try { data = JSON.parse(packet.toString()); } catch { return; }
+  if (!data || typeof data !== 'object') return;
+  if (!session.id && topic === subscribed[0] && validId(data.id)) {
+    session.id = data.id;
+    connectGame();
+    return;
+  }
+  const direct = topic === gameTopic(session.id, 'player/' + player?.id);
+  if (!direct && (topic !== gameTopic(session.id, 'state') || !active)) return;
+  const order = ['lobby', 'question', 'reveal', 'finished', 'closed'].indexOf(data.phase);
+  if (order < 0 || !Number.isInteger(data.index) || (data.phase === 'question' && !validId(data.round))) return;
+  const revision = order >= 3 ? Number.MAX_SAFE_INTEGER - (4 - order) : (data.index + 1) * 3 + order;
+  if (state && revision < state.revision) return;
+  const remaining = Number.isFinite(data.remaining) ? Math.max(0, data.remaining) : 0;
+  state = { ...data, revision, deadline: performance.now() + remaining };
+  if (direct) {
+    connecting = false;
+    if (!active) saveInvite();
+    active = true;
+    lastAck = Date.now();
+    const choice = Number.isInteger(data.answer) && data.answer >= 0 && data.answer < 4 ? data.answer : null;
+    if (choice !== null && validId(data.round)) {
+      player.answers[data.round] = { choice, question: data.index + 1 };
+      feedback = '已收到作答 ' + letters[choice] + '。';
+    }
+    if (player.pending && (player.pending.round !== data.round || choice !== null || data.phase !== 'question')) {
+      if (choice === null && player.pending.round === data.round) feedback = '作答未在限時內送達。';
+      delete player.pending;
+    }
+    persist();
+  }
+  clearTimeout(expiryTimer);
+  if (state.phase === 'question') expiryTimer = setTimeout(paint, remaining + 20);
+  if (state.phase === 'closed' || state.phase === 'finished') clearInterval(retryTimer);
+  paint();
+}
+function submit(choice) {
+  if (!active || !client.connected || !state || state.phase !== 'question' || performance.now() >= state.deadline ||
+      player.answers[state.round] || player.pending?.round === state.round) return;
+  player.pending = { choice, round: state.round };
+  feedback = '正在送出作答 ' + letters[choice] + '。';
+  persist();
+  sendEvent({ type: 'answer', ...player.pending });
+  paint();
+}
+function paint() {
+  const currentPad = active && state?.phase === 'question' && performance.now() < state.deadline;
+  byId('entry').hidden = currentPad;
+  byId('pad').hidden = !currentPad;
+  byId('joinForm').hidden = Boolean(session);
+  byId('waiting').hidden = !session;
+  byId('joinButton').disabled = !client?.connected || Boolean(session);
+  byId('feedback').textContent = feedback;
+  if (!session) return;
+  const selected = player?.answers[state?.round]?.choice ??
+    (player?.pending?.round === state?.round ? player?.pending?.choice : undefined);
+  buttons.forEach((button, index) => {
+    button.disabled = !currentPad || !client.connected || selected !== undefined;
+    button.dataset.selected = String(selected === index);
+    button.dataset.faded = String(selected !== undefined && selected !== index);
+    button.setAttribute('aria-pressed', String(selected === index));
+  });
+  if (currentPad) return;
+  const ended = state?.phase === 'finished' || state?.phase === 'closed';
+  byId('back').hidden = !ended && active && client.connected && Date.now() - lastAck < 12000;
+  if (!active) {
+    byId('waitTitle').textContent = '正在加入房間 ' + session.code;
+    byId('waitStatus').textContent = client?.connected ? '等待主持端確認…' : '正在重新連線…';
+  } else if (ended) {
+    byId('waitTitle').textContent = state.phase === 'finished' ? '搶答結束' : '房間已關閉';
+    byId('waitStatus').textContent = state.phase === 'finished' ? '請看大螢幕上的總排名。' : '請向主持人確認新房號。';
+  } else if (!client.connected || Date.now() - lastAck >= 12000) {
+    byId('waitTitle').textContent = '正在重新連線';
+    byId('waitStatus').textContent = '等待主持端回應…';
+  } else {
+    byId('waitTitle').textContent = state?.phase === 'lobby' ? '已加入房間 ' + session.code : '本題已結束';
+    byId('waitStatus').textContent = state?.phase === 'lobby' ? session.name + '，請看大螢幕，等待主持人開始。'
+      : '請看大螢幕上的答案與排名。';
+  }
+}
+function begin(code, id, name) {
+  session = { code, id, name };
+  byId('entryStatus').textContent = '';
+  paint();
+  if (id) connectGame();
+  else discover();
+}
+if (/^[0-9]{4}$/.test(initialCode)) roomInput.value = initialCode;
+if (inviteId) nameInput.value = read(inviteId)?.name || '';
+byId('joinForm').addEventListener('submit', event => {
+  event.preventDefault();
+  const name = nameInput.value.trim();
+  if (!name) {
+    byId('entryStatus').textContent = '請輸入顯示名稱。';
+    nameInput.focus();
+    return;
+  }
+  if (client?.connected && !session && /^[0-9]{4}$/.test(roomInput.value)) {
+    begin(roomInput.value, roomInput.value === initialCode ? inviteId : '', name);
+  }
+});
+byId('back').addEventListener('click', () => {
+  stopSession();
+  inviteId = '';
+  const url = new URL(location.href);
+  url.searchParams.delete('room');
+  url.searchParams.delete('game');
+  try { history.replaceState(null, '', url.href); } catch {}
+  byId('entryStatus').textContent = client?.connected ? '' : '正在連線…';
+  paint();
+});
+buttons.forEach((button, index) => button.addEventListener('click', () => submit(index)));
+if (typeof mqtt === 'undefined') {
+  byId('entryStatus').textContent = '連線元件無法載入，請檢查網路後重新整理。';
+} else {
+  client = mqtt.connect(BROKER, { reconnectPeriod: 1600, connectTimeout: 8000, resubscribe: false, queueQoSZero: false });
+  client.on('message', onMessage);
+  client.on('connect', () => {
+    if (session) {
+      if (session.id) connectGame();
+      else discover();
+    } else if (inviteId && nameInput.value.trim()) {
+      begin(initialCode, inviteId, nameInput.value.trim());
+    } else byId('entryStatus').textContent = '';
+    paint();
+  });
+  client.on('close', () => {
+    token++;
+    clearInterval(retryTimer);
+    if (!session) byId('entryStatus').textContent = '正在重新連線…';
+    paint();
+  });
+  client.on('error', () => {
+    if (!session) byId('entryStatus').textContent = '連線中斷，正在重試…';
+  });
+}
+</script>
+</body>
+</html>

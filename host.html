@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>快答教室｜主持端</title>
+<script>
+// 題庫從這裡編輯。answer 使用 0、1、2、3，依序對應 A、B、C、D。
+const QUESTIONS = [
+  {
+    question: '哪一顆行星最靠近太陽？',
+    options: ['金星', '地球', '水星', '火星'],
+    answer: 2,
+    explanation: '從太陽往外數，前四顆行星依序是水星、金星、地球、火星。',
+    seconds: 20
+  },
+  {
+    question: '八個人各拿兩張卡片，一共需要幾張卡片？',
+    options: ['10 張', '12 張', '14 張', '16 張'],
+    answer: 3,
+    explanation: '每人兩張，共八人，所以是 8 × 2 = 16 張。',
+    seconds: 20
+  },
+  {
+    question: '下列哪一種東西通常可以被磁鐵吸住？',
+    options: ['鐵釘', '橡皮擦', '玻璃珠', '木筷子'],
+    answer: 0,
+    explanation: '鐵釘含有鐵，可以被一般磁鐵吸引。',
+    seconds: 20
+  }
+];
+</script>
+<style>
+:root{color-scheme:light;--paper:#f5f2fc;--white:#fff;--ink:#211733;--muted:#625673;--line:#ded5ef;--violet:#512ca8;--a:#a82e55;--b:#204fac;--c:#f4bd45;--d:#0d715c;font-family:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif}
+*{box-sizing:border-box} [hidden]{display:none!important} body{margin:0;background:var(--paper);color:var(--ink)} button,a{font:inherit} button{cursor:pointer} button:disabled{opacity:.5;cursor:default} :focus-visible{outline:3px solid #7b45e9;outline-offset:4px}
+.shell{width:min(1440px,100%);margin:auto;padding:clamp(16px,3vw,48px)} header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:26px}.brand{display:flex;gap:10px;align-items:center;font-weight:900;font-size:clamp(1.15rem,2vw,1.55rem)} .mark{display:grid;place-items:center;width:34px;aspect-ratio:1;background:var(--violet);color:white;border-radius:10px}.network{font-size:.9rem;color:var(--muted)}.network[data-online="true"]{color:#0d715c}
+main{display:grid;gap:20px}.lobby{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px}.join{background:var(--violet);color:#fff;border-radius:24px;padding:clamp(22px,3.4vw,50px);display:grid;grid-template-columns:minmax(0,1fr) minmax(116px, .72fr);align-items:center;gap:20px}.join p{margin:0;font-size:clamp(1.05rem,2vw,1.5rem);font-weight:700}.room{display:block;font-variant-numeric:tabular-nums;font-size:clamp(2.8rem,7.2vw,7.5rem);font-weight:950;letter-spacing:.055em;line-height:1.12}.join a{color:white;font-weight:700;text-underline-offset:4px}.qr{display:grid;place-items:center;background:white;border-radius:12px;aspect-ratio:1;overflow:hidden}.qr img{display:block;width:100%;image-rendering:pixelated}.panel{background:white;border:1px solid var(--line);border-radius:24px;padding:clamp(18px,3vw,38px)} h1,h2,p{overflow-wrap:anywhere} h1{font-size:clamp(1.75rem,4.4vw,4rem);line-height:1.2;margin:14px 0 24px} h2{font-size:clamp(1.15rem,2.5vw,2rem);margin:0 0 16px}.roster{list-style:none;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px;max-height:42vh;overflow:auto}.roster li{background:var(--paper);border-radius:7px;padding:7px 12px;font-weight:750;overflow-wrap:anywhere;max-width:100%}.muted{color:var(--muted);margin:0}.actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px}.actions .primary{margin-inline-start:auto}.btn{padding:11px 16px;background:white;border:1px solid var(--line);border-radius:10px;color:var(--ink);font-weight:800}.primary{background:var(--violet);border-color:var(--violet);color:white}.status{min-height:1.4em;color:var(--muted);margin:0}
+.question-top{display:flex;justify-content:space-between;align-items:center;gap:12px;color:var(--muted);font-weight:800}.clock{font-size:clamp(1.15rem,2.4vw,2rem);font-variant-numeric:tabular-nums;color:var(--violet)}.timer-track{height:7px;border-radius:8px;background:var(--line);overflow:hidden;margin-top:9px}.timer-fill{background:var(--violet);width:100%;height:100%;transform-origin:left}.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;list-style:none;margin:0;padding:0}.choice{display:flex;align-items:center;gap:14px;min-height:78px;padding:13px 17px;border-radius:12px;color:white;font-size:clamp(1rem,2.85vw,2.15rem);font-weight:800;overflow-wrap:anywhere;min-width:0}.choice:nth-child(1){background:var(--a)}.choice:nth-child(2){background:var(--b)}.choice:nth-child(3){background:var(--c);color:#332500}.choice:nth-child(4){background:var(--d)}.choice .label{flex:none;font-size:.8em;border:2px solid currentColor;min-width:1.7em;text-align:center;border-radius:5px}.choice .tick{margin-left:auto}.choice[data-correct="false"]{background:#eee9f7;color:#514561}.answers-count{margin:15px 0 0;color:var(--muted);font-weight:800}.explanation{font-size:clamp(1.05rem,2vw,1.45rem);line-height:1.5;margin:16px 0 0}.rankings{margin:0;padding:0;list-style:none}.rankings li{display:grid;grid-template-columns:2.7em minmax(0,1fr) auto;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:clamp(1rem,2vw,1.38rem);overflow-wrap:anywhere}.rankings strong{color:var(--violet);font-variant-numeric:tabular-nums}.rankings b{font-variant-numeric:tabular-nums}
+@media(max-width:740px){.lobby{grid-template-columns:1fr}.join{grid-template-columns:minmax(0,1fr) minmax(92px, .55fr)}.room{font-size:clamp(2.6rem,11vw,5rem)}.choice{min-height:62px;padding:10px;gap:8px}.actions .primary{margin-inline-start:0}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true">↯</span>快答教室</div>
+    <div id="network" class="network" role="status">正在連線…</div>
+  </header>
+  <main>
+    <section id="lobby" class="lobby" aria-label="等候室">
+      <div class="join">
+        <div><p>掃碼加入</p><span id="room" class="room" aria-label="房號">····</span><a id="joinLink" hidden>開啟學員頁</a></div>
+        <div id="qr" class="qr" aria-label="加入房間的 QR code" hidden></div>
+      </div>
+      <div class="panel"><h2>已加入 <span id="playerCount">0</span> 人</h2><p id="emptyRoster" class="muted">等待學員加入</p><ul id="roster" class="roster"></ul></div>
+    </section>
+    <section id="questionPanel" class="panel" hidden>
+      <div class="question-top"><span id="progress"></span><span id="clock" class="clock"></span></div>
+      <div id="timerTrack" class="timer-track"><div id="timerFill" class="timer-fill"></div></div>
+      <h1 id="question"></h1>
+      <ol id="options" class="options"></ol>
+      <p id="answersCount" class="answers-count"></p>
+      <p id="explanation" class="explanation" hidden></p>
+    </section>
+    <section id="rankPanel" class="panel" hidden><h2 id="rankTitle"></h2><p id="emptyRank" class="muted" hidden>這場還沒有學員加入</p><ol id="rankings" class="rankings"></ol></section>
+    <div class="actions">
+      <button id="download" class="btn" disabled>下載作答</button>
+      <button id="newRoom" class="btn" disabled>開新房</button>
+      <button id="advance" class="btn primary" disabled>開始搶答</button>
+    </div>
+    <p id="notice" class="status" role="status"></p>
+  </main>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.4/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+'use strict';
+const BROKER = 'wss://broker.emqx.io:8084/mqtt';
+const PREFIX = 'kuaida-classroom/v1';
+const STORAGE = 'kuaida-host-v1';
+const letters = 'ABCD';
+const byId = id => document.getElementById(id);
+const roomTopic = (code, suffix) => PREFIX + '/rooms/' + code + '/' + suffix;
+const gameTopic = (id, suffix) => PREFIX + '/games/' + id + '/' + suffix;
+const validId = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+const uid = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+const timeFormat = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'medium', timeZone: 'Asia/Taipei' });
+
+let saved;
+try { saved = JSON.parse(localStorage.getItem(STORAGE)) || {}; } catch { saved = {}; }
+let game = saved.active || null;
+let connected = false;
+let choosing = false;
+let timer;
+let qrUrl = '';
+let client;
+let generation = 0;
+const occupied = new Set();
+
+function save() {
+  saved.active = game;
+  try { localStorage.setItem(STORAGE, JSON.stringify(saved)); }
+  catch { byId('notice').textContent = '瀏覽器無法儲存資料，請在離開前下載作答。'; }
+}
+function send(topic, data) {
+  if (client?.connected) client.publish(topic, JSON.stringify(data), { qos: 1 });
+}
+function listen(topics) {
+  return new Promise((resolve, reject) => client.subscribe(topics, { qos: 1 }, (error, grants) => {
+    if (error || !grants?.length || grants.some(grant => grant.qos >= 128)) reject(error || new Error('訂閱失敗'));
+    else resolve();
+  }));
+}
+function snapshot() {
+  return {
+    phase: game.phase, index: game.index, total: game.questions.length, round: game.round,
+    remaining: game.phase === 'question' ? Math.max(0, game.deadline - Date.now()) : 0
+  };
+}
+function sessionSend(suffix, data) { send(gameTopic(game.id, suffix), data); }
+function broadcast() { sessionSend('state', snapshot()); }
+function acknowledge(id) {
+  sessionSend('player/' + id, {
+    ...snapshot(),
+    answer: game.records.find(record => record.round === game.round && record.player === id)?.choice ?? null
+  });
+}
+function parse(packet) {
+  if (packet.length > 4096) return null;
+  try { return JSON.parse(packet.toString()); } catch { return null; }
+}
+function onMessage(topic, packet) {
+  const data = parse(packet);
+  if (!data || typeof data !== 'object') return;
+  if (choosing && topic === roomTopic(data.code, 'presence') && data.id !== game?.id) occupied.add(data.code);
+  if (!game || !connected) return;
+  if (topic === roomTopic(game.code, 'find') && validId(data.reply)) {
+    send(roomTopic(game.code, 'reply/' + data.reply), { id: game.id });
+  }
+  if (topic === roomTopic(game.code, 'probe')) {
+    send(roomTopic(game.code, 'presence'), { code: game.code, id: game.id });
+  }
+  if (topic !== gameTopic(game.id, 'events') || !validId(data.player)) return;
+  const existing = game.players.find(player => player.id === data.player);
+  if (data.type === 'join') {
+    if (!existing) {
+      const name = typeof data.name === 'string' ? data.name.trim().slice(0, 24) : '';
+      if (!name || game.phase === 'finished') return;
+      game.players.push({ id: data.player, name });
+      save();
+      if (game.phase === 'lobby') renderRoster();
+    }
+    acknowledge(data.player);
+  } else if (data.type === 'answer' && existing && data.round === game.round && Number.isInteger(data.choice) && data.choice >= 0 && data.choice < 4) {
+    const now = Date.now();
+    if (game.phase === 'question' && now >= game.deadline) reveal();
+    if (game.phase === 'question' && !game.records.some(record => record.round === game.round && record.player === data.player)) {
+      const question = game.questions[game.index];
+      const ms = Math.max(0, now - game.started);
+      const correct = data.choice === question.answer;
+      const score = correct ? Math.round(1000 - 500 * ms / (game.deadline - game.started)) : 0;
+      game.records.push({ player: data.player, round: game.round, index: game.index, choice: data.choice, correct, score, ms, time: now });
+      save();
+      renderCount();
+    }
+    acknowledge(data.player);
+  }
+}
+async function attach(current) {
+  await listen([roomTopic(current.code, 'find'), roomTopic(current.code, 'probe'), gameTopic(current.id, 'events')]);
+}
+async function createRoom() {
+  if (!client.connected || choosing) return;
+  choosing = true;
+  const version = generation;
+  const old = game;
+  renderControls();
+  try {
+    let code;
+    let available = false;
+    for (let attempt = 0; attempt < 8 && !available; attempt++) {
+      code = String(1000 + crypto.getRandomValues(new Uint32Array(1))[0] % 9000);
+      if (code === old?.code) continue;
+      occupied.delete(code);
+      const presence = roomTopic(code, 'presence');
+      await listen(presence);
+      send(roomTopic(code, 'probe'), {});
+      await new Promise(resolve => setTimeout(resolve, 500));
+      if (version !== generation || !client.connected) return;
+      client.unsubscribe(presence);
+      available = !occupied.has(code);
+    }
+    if (!available) throw new Error('找不到可用房號');
+    const next = {
+      code, id: uid(), phase: 'lobby', index: -1, round: '', players: [], records: [],
+      questions: QUESTIONS.map(question => ({ ...question, options: [...question.options] }))
+    };
+    await attach(next);
+    if (version !== generation || !client.connected) return;
+    if (old) {
+      sessionSend('state', { ...snapshot(), phase: 'closed' });
+      client.unsubscribe([roomTopic(old.code, 'find'), roomTopic(old.code, 'probe'), gameTopic(old.id, 'events')]);
+    }
+    clearInterval(timer);
+    game = next;
+    save();
+    connected = true;
+    setNetwork(true);
+    render();
+  } catch {
+    if (version === generation) byId('notice').textContent = '暫時無法開房，請再試一次。';
+  } finally {
+    choosing = false;
+    renderControls();
+  }
+}
+function setNetwork(online) {
+  byId('network').dataset.online = String(online);
+  byId('network').textContent = online ? '即時連線中' : '正在連線…';
+}
+async function onConnect() {
+  const version = ++generation;
+  try {
+    if (game) {
+      await attach(game);
+      if (version !== generation || !client.connected) return;
+      connected = true;
+      setNetwork(true);
+      if (game.phase === 'question' && Date.now() >= game.deadline) reveal();
+      else broadcast();
+      render();
+    } else {
+      setNetwork(true);
+      await createRoom();
+    }
+  } catch {
+    if (version === generation) byId('notice').textContent = '房間連線失敗，正在重新連線。';
+    if (version === generation && client.connected) client.reconnect();
+  }
+}
+function startQuestion() {
+  game.index++;
+  game.phase = 'question';
+  game.round = uid();
+  game.started = Date.now();
+  game.deadline = game.started + (game.questions[game.index].seconds || 20) * 1000;
+  save();
+  broadcast();
+  render();
+}
+function reveal() {
+  if (game.phase !== 'question') return;
+  game.phase = 'reveal';
+  save();
+  broadcast();
+  render();
+}
+function advance() {
+  if (!connected || !game || choosing) return;
+  if (game.phase === 'lobby' || (game.phase === 'reveal' && game.index + 1 < game.questions.length)) startQuestion();
+  else if (game.phase === 'reveal') {
+    game.phase = 'finished';
+    save();
+    broadcast();
+    render();
+  }
+}
+function ranking() {
+  const table = new Map(game.players.map(player => [player.id, { name: player.name, score: 0, correct: 0, ms: 0 }]));
+  for (const record of game.records) {
+    if (!record.correct) continue;
+    const entry = table.get(record.player);
+    entry.score += record.score;
+    entry.correct++;
+    entry.ms += record.ms;
+  }
+  return [...table.values()].sort((a, b) => b.score - a.score || b.correct - a.correct || a.ms - b.ms);
+}
+function download() {
+  if (!game) return;
+  const names = new Map(game.players.map(player => [player.id, player.name]));
+  const rows = [['時間', '題號', '題目', '名字', '作答', '對錯', '秒數']];
+  for (const record of game.records) {
+    const question = game.questions[record.index];
+    rows.push([
+      timeFormat.format(new Date(record.time)), record.index + 1, question.question, names.get(record.player),
+      letters[record.choice] + ' ' + question.options[record.choice], record.correct ? '答對' : '答錯', (record.ms / 1000).toFixed(2)
+    ]);
+  }
+  rows.push([], ['總排名（截至下載時）'], ['名次', '名字', '總分', '答對題數']);
+  ranking().forEach((entry, index) => rows.push([index + 1, entry.name, entry.score, entry.correct]));
+  const csv = rows.map(row => row.map(cell => {
+    let value = String(cell ?? '');
+    if (/^\s*[=+@-]|^[\t\r\n]/u.test(value)) value = "'" + value;
+    return '"' + value.replaceAll('"', '""') + '"';
+  }).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv, '\r\n'], { type: 'text/csv;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = '快答教室-' + game.code + '.csv';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function renderRoster() {
+  byId('playerCount').textContent = game.players.length;
+  byId('emptyRoster').hidden = game.players.length > 0;
+  byId('roster').replaceChildren(...game.players.map(player => {
+    const item = document.createElement('li');
+    item.textContent = player.name;
+    return item;
+  }));
+}
+function renderJoin() {
+  byId('room').textContent = game.code;
+  const join = new URL('play.html', location.href);
+  join.searchParams.set('room', game.code);
+  join.searchParams.set('game', game.id);
+  byId('joinLink').href = join.href;
+  byId('joinLink').hidden = false;
+  if (qrUrl === join.href) return;
+  qrUrl = join.href;
+  if (location.protocol === 'file:') {
+    byId('notice').textContent = '請使用已發布的網址主持活動，學員手機才能掃碼加入。';
+    return;
+  }
+  try {
+    const qr = qrcode(0, 'M');
+    qr.addData(join.href);
+    qr.make();
+    const img = document.createElement('img');
+    img.alt = '掃描即可開啟房間 ' + game.code;
+    img.src = qr.createDataURL(5, 20);
+    byId('qr').replaceChildren(img);
+    byId('qr').hidden = false;
+  } catch {
+    byId('qr').hidden = true;
+    byId('notice').textContent = 'QR code 無法載入，學員可以開啟學員頁並輸入房號。';
+  }
+}
+function renderCount() {
+  const count = game.records.filter(record => record.round === game.round).length;
+  byId('answersCount').textContent = '已收到 ' + count + '／' + game.players.length + ' 份作答';
+}
+function updateClock() {
+  const remaining = game.deadline - Date.now();
+  if (remaining <= 0) { reveal(); return; }
+  byId('clock').textContent = Math.ceil(remaining / 1000) + ' 秒';
+  byId('timerFill').style.transform = 'scaleX(' + Math.min(1, remaining / (game.deadline - game.started)) + ')';
+}
+function renderControls() {
+  byId('download').disabled = !game;
+  byId('newRoom').disabled = !client?.connected || choosing;
+  byId('newRoom').textContent = game ? '開新房' : '建立房間';
+  byId('advance').hidden = game?.phase === 'question' || game?.phase === 'finished';
+  byId('advance').disabled = !connected || !game || choosing;
+  byId('advance').textContent = game?.phase === 'reveal'
+    ? (game.index + 1 < game.questions.length ? '下一題' : '公布總排名')
+    : '開始搶答';
+}
+function render() {
+  clearInterval(timer);
+  renderControls();
+  if (!game) return;
+  const { phase, index, questions } = game;
+  byId('lobby').hidden = phase !== 'lobby';
+  byId('questionPanel').hidden = phase !== 'question' && phase !== 'reveal';
+  byId('rankPanel').hidden = phase !== 'reveal' && phase !== 'finished';
+  if (phase === 'lobby') {
+    renderJoin();
+    renderRoster();
+  }
+  if (phase === 'question' || phase === 'reveal') {
+    const question = questions[index];
+    byId('progress').textContent = '第 ' + (index + 1) + '／' + questions.length + ' 題';
+    byId('question').textContent = question.question;
+    byId('clock').hidden = phase !== 'question';
+    byId('timerTrack').hidden = phase !== 'question';
+    byId('explanation').hidden = phase !== 'reveal';
+    byId('explanation').textContent = '正解 ' + letters[question.answer] + '｜' + question.explanation;
+    byId('options').replaceChildren(...question.options.map((option, choice) => {
+      const item = document.createElement('li');
+      item.className = 'choice';
+      const label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = letters[choice];
+      item.append(label, document.createTextNode(option));
+      if (phase === 'reveal') {
+        item.dataset.correct = String(choice === question.answer);
+        if (choice === question.answer) {
+          const tick = document.createElement('span');
+          tick.className = 'tick';
+          tick.setAttribute('aria-label', '正確答案');
+          tick.textContent = '✓';
+          item.append(tick);
+        }
+      }
+      return item;
+    }));
+    renderCount();
+    if (phase === 'question') {
+      timer = setInterval(updateClock, 100);
+      updateClock();
+    }
+  }
+  if (phase === 'reveal' || phase === 'finished') {
+    byId('rankTitle').textContent = phase === 'reveal' ? '目前前五名' : '總排名';
+    const scores = ranking();
+    byId('emptyRank').hidden = scores.length > 0;
+    byId('rankings').replaceChildren(...scores.slice(0, phase === 'reveal' ? 5 : scores.length).map((entry, index) => {
+      const item = document.createElement('li');
+      const position = document.createElement('strong');
+      position.textContent = index + 1;
+      const name = document.createElement('span');
+      name.textContent = entry.name;
+      const points = document.createElement('b');
+      points.textContent = entry.score.toLocaleString('zh-TW') + ' 分';
+      item.append(position, name, points);
+      return item;
+    }));
+  }
+}
+byId('advance').addEventListener('click', advance);
+byId('download').addEventListener('click', download);
+byId('newRoom').addEventListener('click', () => {
+  if (!game || !game.players.length || confirm('開新房會結束目前房間。作答紀錄仍保留在這個瀏覽器。')) {
+    if (game?.records.length) {
+      saved.archive ||= {};
+      saved.archive[game.id] = game;
+      save();
+    }
+    byId('notice').textContent = '';
+    createRoom();
+  }
+});
+render();
+if (typeof mqtt === 'undefined') {
+  byId('network').textContent = '連線元件無法載入，請檢查網路後重新整理。';
+} else if (!QUESTIONS.length || QUESTIONS.some(q => !q.question || !Array.isArray(q.options) || q.options.length !== 4 || !Number.isInteger(q.answer) || q.answer < 0 || q.answer > 3 || !Number.isFinite(q.seconds || 20) || (q.seconds || 20) <= 0)) {
+  byId('network').textContent = '請檢查題庫格式後重新整理。';
+} else {
+  client = mqtt.connect(BROKER, { reconnectPeriod: 1600, connectTimeout: 8000, resubscribe: false, queueQoSZero: false });
+  client.on('connect', onConnect);
+  client.on('message', onMessage);
+  client.on('close', () => { generation++; connected = false; setNetwork(false); renderControls(); });
+  client.on('error', () => { if (!connected) byId('network').textContent = '連線中斷，正在重試…'; });
+}
+</script>
+</body>
+</html>
