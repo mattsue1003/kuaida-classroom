@@ -65,18 +65,23 @@ let state = null;
 let lastAck = 0;
 let active = false;
 let token = 0;
-let connecting = false;
 let expiryTimer;
 let retryTimer;
 let subscribed = [];
 let feedback = '';
 
 function read(id) {
-  try { return JSON.parse(localStorage.getItem('kuaida-player-v1:' + id)); }
+  try {
+    const playerId = sessionStorage.getItem('kuaida-player-id-v1:' + id);
+    return validId(playerId) ? JSON.parse(localStorage.getItem('kuaida-player-v1:' + id + ':' + playerId)) : null;
+  }
   catch { return null; }
 }
 function persist() {
-  try { localStorage.setItem('kuaida-player-v1:' + session.id, JSON.stringify(player)); }
+  try {
+    localStorage.setItem('kuaida-player-v1:' + session.id + ':' + player.id, JSON.stringify(player));
+    sessionStorage.setItem('kuaida-player-id-v1:' + session.id, player.id);
+  }
   catch { feedback = '這個瀏覽器無法保存本機紀錄。'; }
 }
 function send(topic, data) {
@@ -101,7 +106,6 @@ function stopSession() {
   player = null;
   state = null;
   active = false;
-  connecting = false;
   lastAck = 0;
   feedback = '';
 }
@@ -137,7 +141,6 @@ async function discover() {
 }
 async function connectGame() {
   const attempt = ++token;
-  connecting = true;
   clearInterval(retryTimer);
   safeUnsubscribe(subscribed);
   if (!player) {
@@ -157,7 +160,7 @@ async function connectGame() {
         paint();
         return;
       }
-      if (!player.pending || !active || Date.now() - lastAck > 4500) ping();
+      if (!active || Date.now() - lastAck > 4500) ping();
       if (active && player.pending && state?.phase === 'question' && player.pending.round === state.round) {
         sendEvent({ type: 'answer', ...player.pending });
       }
@@ -188,7 +191,6 @@ function onMessage(topic, packet) {
   const remaining = Number.isFinite(data.remaining) ? Math.max(0, data.remaining) : 0;
   state = { ...data, revision, deadline: performance.now() + remaining };
   if (direct) {
-    connecting = false;
     if (!active) saveInvite();
     active = true;
     lastAck = Date.now();
